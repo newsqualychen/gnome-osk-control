@@ -30,18 +30,20 @@ This extension **does not take over GNOME's native OSK show/hide logic**. It onl
 
 ## 功能 / Features
 
-- **底座分离自动开 OSK，接上自动关**（检测 `/sys/bus/usb/devices/1-7` 是否存在）
+- **任务栏右上角键盘开关**：默认关闭，需要时手动打开/关闭（独立于 GNOME 无障碍图标，平板模式下固定可见）
+- **底座接上自动关闭**：接回底座时自动关 OSK，桌面保持干净；底座分离后不会自动开启（避免误触）
 - **X11 / IBus 焦点桥接**：点输入框即弹键盘，点外部延迟收起（250ms 去抖）
-- **顶部栏键盘按钮**：随时手动开关 OSK
+- **平板模式友好**：底座分离时可手动开启，开启后点输入框自动弹出 OSK
 - **候选弹窗常显**：去掉 GNOME `ibusCandidatePopup.js` 里 `!Main.keyboard.visible` 的显示限制，OSK 弹出时仍显示拼音和候选词
 - **候选弹窗固定在输入框上方**：强制 `St.Side.BOTTOM`，并补上 GNOME `boxpointer.js` 缺失的 Y 方向 clamp，横屏也不挡键盘
 - **OSK 顶部固定数字行**：`1 2 3 4 5 6 7 8 9 0`，样式与真实键盘按键一致，候选词出现/消失时键盘**不再缩放**
 - **点数字选候选 / 输出数字**：有候选时点数字选对应候选；没有候选时就是普通数字键，和物理键盘一样输出数字
 - **禁止自动大写**：中文输入不会莫名锁 Shift
 
-- **Auto OSK on dock detach, off on attach** (detect `/sys/bus/usb/devices/1-7`)
+- **Top-bar keyboard toggle**: off by default, tap to turn on/off (independent from GNOME accessibility icon, always visible in tablet mode)
+- **Auto-off on dock attach**: when dock is attached it turns OSK off automatically; when detached it does not auto-enable (manual only)
 - **X11 / IBus focus bridge**: tap an input field to open, tap outside to close (250ms debounce)
-- **Top-bar keyboard button** for manual toggle
+- **Tablet-mode friendly**: after manual enable, OSK pops up when focusing input fields
 - **Candidate popup always visible**: removes GNOME's `!Main.keyboard.visible` check in `ibusCandidatePopup.js`, so pinyin and candidates stay visible with OSK open
 - **Popup pinned above the input field**: forces `St.Side.BOTTOM` and adds the Y-axis clamp missing from GNOME's `boxpointer.js`, so it never covers the OSK in landscape
 - **Fixed number row on OSK**: `1 2 3 4 5 6 7 8 9 0`, styled like real keyboard keys; the keyboard **never resizes** when candidates appear/disappear
@@ -69,9 +71,9 @@ cd gnome-osk-control
 # 目录名必须和 metadata.json 的 uuid 完全一致
 # The directory name must match the uuid in metadata.json exactly
 mkdir -p ~/.local/share/gnome-shell/extensions/
-cp -r osk-control@localhost ~/.local/share/gnome-shell/extensions/
+cp -r osk-control@newsqualychen.github.io ~/.local/share/gnome-shell/extensions/
 
-gnome-extensions enable osk-control@localhost
+gnome-extensions enable osk-control@newsqualychen.github.io
 ```
 
 **然后注销并重新登录一次。 / Then log out and log back in once.**
@@ -79,13 +81,13 @@ gnome-extensions enable osk-control@localhost
 > GNOME 51 会缓存 Shell ES module，改代码后 `gnome-extensions disable/enable` 或 `Alt+F2 r` 经常不生效，必须重新登录。这是 GNOME 的限制，不是本扩展的问题。
 > GNOME 51 caches Shell ES modules, so `gnome-extensions disable/enable` or `Alt+F2 r` often won't pick up code changes — a full re-login is required. This is a GNOME limitation, not a bug in this extension.
 
-也可以直接从 [Releases](https://github.com/newsqualychen/gnome-osk-control/releases) 下载打包好的 zip，解压后把 `osk-control@localhost` 目录放进 `~/.local/share/gnome-shell/extensions/`。
-You can also download a ready-made zip from [Releases](https://github.com/newsqualychen/gnome-osk-control/releases), extract it, and put the `osk-control@localhost` directory into `~/.local/share/gnome-shell/extensions/`.
+也可以直接从 [Releases](https://github.com/newsqualychen/gnome-osk-control/releases) 下载打包好的 zip，解压后把 `osk-control@newsqualychen.github.io` 目录放进 `~/.local/share/gnome-shell/extensions/`。
+You can also download a ready-made zip from [Releases](https://github.com/newsqualychen/gnome-osk-control/releases), extract it, and put the `osk-control@newsqualychen.github.io` directory into `~/.local/share/gnome-shell/extensions/`.
 
 验证 / Verify:
 
 ```bash
-gnome-extensions info osk-control@localhost
+gnome-extensions info osk-control@newsqualychen.github.io
 # 应显示 OSK Simple / version 2 / ACTIVE
 # Should show OSK Simple / version 2 / ACTIVE
 
@@ -138,7 +140,7 @@ ibus restart
 tail -f /tmp/opencode/osk-simple.log
 ```
 
-- **完全没有键盘 / No keyboard at all**：检查目录名、`metadata.json` 的 `uuid`、`gnome-extensions list` 三者是否都是 `osk-control@localhost`。UUID 不匹配会导致扩展无法加载。/ Make sure the directory name, `uuid`, and `gnome-extensions list` all say `osk-control@localhost`.
+- **完全没有键盘 / No keyboard at all**：检查目录名、`metadata.json` 的 `uuid`、`gnome-extensions list` 三者是否都是 `osk-control@newsqualychen.github.io`。UUID 不匹配会导致扩展无法加载。/ Make sure the directory name, `uuid`, and `gnome-extensions list` all say `osk-control@newsqualychen.github.io`.
 - **改了代码没生效 / Changes not applied**：GNOME 51 必须注销重新登录。/ Full re-login required on GNOME 51.
 - **候选弹窗不显示 / Popup missing**：确认 `ibus engine` 返回 `rime` 或 `xkb:us::eng`，且日志有 `candidate popup visibility patched`。
 - **中文自动大写 / Auto uppercase**：确认日志有 `auto-capitalization disabled`。
@@ -146,8 +148,8 @@ tail -f /tmp/opencode/osk-simple.log
 ## 卸载 / Uninstall
 
 ```bash
-gnome-extensions disable osk-control@localhost
-rm -rf ~/.local/share/gnome-shell/extensions/osk-control@localhost/
+gnome-extensions disable osk-control@newsqualychen.github.io
+rm -rf ~/.local/share/gnome-shell/extensions/osk-control@newsqualychen.github.io/
 ```
 
 `disable()` 会恢复 GNOME 原生开关为开启，避免卸载后键盘彻底不可用。

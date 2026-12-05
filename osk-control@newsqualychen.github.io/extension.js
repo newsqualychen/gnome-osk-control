@@ -27,7 +27,7 @@ function log(msg) {
 
 export default class SimpleOskExtension extends Extension {
     enable() {
-        log('=== enable osk-simple v1 ===');
+        log('=== enable osk-simple v2 ===');
         this._settings = new Gio.Settings({schema_id: A11Y_SCHEMA});
         this._hideId = 0;
         this._pollId = 0;
@@ -40,12 +40,35 @@ export default class SimpleOskExtension extends Extension {
         this._origArrowSide = null;
         this._origCalcArrowSide = null;
         this._origReposition = null;
+        this._userEnabled = false; // 默认关闭，需要时手动打开
         this._setupCandidatePopup();
 
-        // 底座分离时打开 GNOME 官方屏幕键盘开关；接上时关闭
-        this._syncBase();
+        // 手动开关按钮：固定放在任务栏右上角，平板模式下始终可见
+        this._button = new PanelMenu.Button(0.0, 'OSK Toggle', true);
+        this._icon = new St.Icon({
+            icon_name: 'input-keyboard-symbolic',
+            style_class: 'system-status-icon',
+        });
+        this._button.add_child(this._icon);
+        this._toggleGuard = 0;
+        // PanelMenu.Button 在 GNOME 51 没有 "clicked" 信号；用 press/touch
+        this._button.connect('button-press-event', () => {
+            this._toggleUserEnabled();
+            return Clutter.EVENT_STOP;
+        });
+        this._button.connect('touch-event', (_actor, event) => {
+            if (event.type() !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            this._toggleUserEnabled();
+            return Clutter.EVENT_STOP;
+        });
+        Main.panel.addToStatusArea('osk-simple', this._button);
+        this._syncButtonVisibility();
+
+        // 底座状态轮询：只控制按钮可见性/接上时自动收起，不自动开启
+        this._syncBase(true);
         this._pollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
-            this._syncBase();
+            this._syncBase(false);
             this._ensureWrapped();
             return GLib.SOURCE_CONTINUE;
         });
@@ -61,21 +84,6 @@ export default class SimpleOskExtension extends Extension {
             log(`ibus connect failed: ${e.message}`);
         }
 
-        // 手动开关按钮
-        this._button = new PanelMenu.Button(0.0, 'OSK Toggle', false);
-        this._button.add_child(new St.Icon({
-            icon_name: 'input-keyboard-symbolic',
-            style_class: 'system-status-icon',
-        }));
-        this._button.connect('button-press-event', () => {
-            if (Main.keyboard.visible)
-                this._closeNow();
-            else
-                this._openNow();
-            return Clutter.EVENT_STOP;
-        });
-        Main.panel.addToStatusArea('osk-simple', this._button);
-
         log('enabled');
     }
 
@@ -83,18 +91,58 @@ export default class SimpleOskExtension extends Extension {
         return !Gio.File.new_for_path(BASE_PATH).query_exists(null);
     }
 
-    _syncBase() {
+    _syncButtonVisibility() {
+        if (!this._button)
+            return;
+        // 平板模式（底座分离）下固定显示；底座接上时也保留按钮，方便手动开启
+        this._button.visible = true;
+        this._button.reactive = true;
+        this._button.can_focus = true;
+        this._button.track_hover = true;
+        this._icon.opacity = this._userEnabled ? 255 : 120;
+        if (this._userEnabled)
+            this._icon.add_style_pseudo_class('active');
+        else
+            this._icon.remove_style_pseudo_class('active');
+    }
+
+    _toggleUserEnabled() {
+        // 触摸/按压事件有时会重复触发，做短暂去抖避免一按就开又关
+        const now = GLib.get_monotonic_time();
+        if (this._toggleGuard && now - this._toggleGuard < 350000)
+            return;
+        this._toggleGuard = now;
+        this._setUserEnabled(!this._userEnabled);
+    }
+
+    _setUserEnabled(enabled) {
+        this._userEnabled = enabled;
+        log(`user toggle -> ${enabled ? 'ON' : 'OFF'}`);
+        if (enabled) {
+            try { this._settings.set_boolean(SHOW_KEYBOARD, true); } catch (e) {}
+            this._openNow();
+        } else {
+            this._closeNow();
+            try { this._settings.set_boolean(SHOW_KEYBOARD, false); } catch (e) {}
+        }
+        this._syncButtonVisibility();
+    }
+
+    _syncBase(force) {
         const detached = this._baseDetached();
-        if (this._lastDetached === detached)
+        if (!force && this._lastDetached === detached)
             return;
         this._lastDetached = detached;
-        const enabled = this._settings.get_boolean(SHOW_KEYBOARD);
-        if (detached && !enabled) {
-            this._settings.set_boolean(SHOW_KEYBOARD, true);
-            log('base detached -> official OSK ON');
-        } else if (!detached && enabled) {
-            this._settings.set_boolean(SHOW_KEYBOARD, false);
-            log('base attached -> official OSK OFF');
+        this._syncButtonVisibility();
+        // 底座接上时自动关闭，桌面保持干净；默认不自动开启
+        if (!detached && this._userEnabled) {
+            this._userEnabled = false;
+            try { this._settings.set_boolean(SHOW_KEYBOARD, false); } catch (e) {}
+            this._closeNow();
+            this._syncButtonVisibility();
+            log('base attached -> auto OFF');
+        } else if (detached) {
+            log('base detached -> tablet mode (manual toggle available)');
         }
     }
 
@@ -104,7 +152,8 @@ export default class SimpleOskExtension extends Extension {
             GLib.source_remove(this._hideId);
             this._hideId = 0;
         }
-        if (!this._baseDetached())
+        // 仅在用户手动开启且处于平板模式时自动弹出
+        if (!this._userEnabled || !this._baseDetached())
             return;
         if (!this._settings.get_boolean(SHOW_KEYBOARD))
             return;
@@ -403,8 +452,9 @@ export default class SimpleOskExtension extends Extension {
         this._restoreCandidatePopup();
         this._button?.destroy();
         this._button = null;
-        // 恢复官方开关为开启，避免卸载后键盘彻底不可用
-        try { this._settings.set_boolean(SHOW_KEYBOARD, true); } catch (e) {}
+        this._icon = null;
+        // 默认关闭，不强行开启无障碍键盘
+        try { this._settings.set_boolean(SHOW_KEYBOARD, false); } catch (e) {}
         Main.keyboard.close();
     }
 }

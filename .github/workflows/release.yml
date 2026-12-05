@@ -18,7 +18,7 @@ jobs:
       - name: Build zip
         run: |
           zip -r "gnome-osk-control-${GITHUB_REF_NAME}.zip" \
-            osk-control@localhost README.md LICENSE
+            osk-control@newsqualychen.github.io README.md LICENSE
 
       - name: Create GitHub Release
         env:
