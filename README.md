@@ -88,8 +88,8 @@ You can also download a ready-made zip from [Releases](https://github.com/newsqu
 
 ```bash
 gnome-extensions info osk-control@newsqualychen.github.io
-# 应显示 OSK Simple / version 2 / ACTIVE
-# Should show OSK Simple / version 2 / ACTIVE
+# 应显示 OSK Simple / version 3 / ACTIVE
+# Should show OSK Simple / version 3 / ACTIVE
 
 grep -E 'enable osk-simple|number keys|candidate popup' /tmp/opencode/osk-simple.log | tail -10
 ```
