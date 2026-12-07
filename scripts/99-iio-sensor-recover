@@ -1,0 +1,87 @@
+#!/bin/bash
+# Auto-recover iio accelerometer after suspend/hibernate wake.
+# HP Elite x2 G4: iio-sensor-proxy can get stuck claiming accel after resume.
+ACTION="$1"
+case "$ACTION" in
+  post|thaw) ;;
+  *) exit 0 ;;
+esac
+
+(
+  log() { logger -t iio-sensor-recover "$*"; }
+  sleep 4
+
+  claim_ok() {
+    if timeout 6 gdbus call --system \
+        --dest net.hadess.SensorProxy \
+        --object-path /net/hadess/SensorProxy \
+        --method net.hadess.SensorProxy.ClaimAccelerometer >/dev/null 2>&1; then
+      gdbus call --system --dest net.hadess.SensorProxy \
+        --object-path /net/hadess/SensorProxy \
+        --method net.hadess.SensorProxy.ReleaseAccelerometer >/dev/null 2>&1 || true
+      return 0
+    fi
+    return 1
+  }
+
+  if claim_ok; then
+    log "accelerometer healthy, no recovery needed"
+    exit 0
+  fi
+
+  log "accelerometer claim failed after resume, trying light recovery (restart iio-sensor-proxy)"
+  systemctl restart iio-sensor-proxy >/dev/null 2>&1 || true
+  sleep 3
+  if claim_ok; then
+    log "recovered by restarting iio-sensor-proxy"
+    exit 0
+  fi
+
+  # Check if accel raw reads are blocked (driver deadlock). If reads are fine, avoid risky module reload.
+  blocked=0
+  for d in /sys/bus/iio/devices/iio:device*; do
+    n=$(cat "$d/name" 2>/dev/null || true)
+    if [ "$n" = "accel_3d" ]; then
+      if ! timeout 2 cat "$d/in_accel_x_raw" >/dev/null 2>&1; then
+        blocked=1
+      fi
+      break
+    fi
+  done
+
+  if [ "$blocked" -ne 1 ]; then
+    log "sensor reads OK but claim still failing; leaving module reload to manual recovery"
+    exit 0
+  fi
+
+  log "sensor reads blocked, reloading hid_sensor/intel_ish modules"
+  systemctl stop iio-sensor-proxy 2>/dev/null || true
+  sleep 1
+
+  for m in hid_sensor_accel_3d hid_sensor_gravity hid_sensor_gyro_3d \
+           hid_sensor_magn_3d hid_sensor_incl_3d hid_sensor_als \
+           hid_sensor_rotation hid_sensor_custom hid_sensor_custom_intel_hinge \
+           hid_sensor_trigger hid_sensor_iio_common hid_sensor_hub; do
+    timeout 5 modprobe -r "$m" >/dev/null 2>&1 || true
+  done
+  for m in intel_ishtp_hid intel_ishtp_loader intel_ish_ipc intel_ishtp; do
+    timeout 5 modprobe -r "$m" >/dev/null 2>&1 || true
+  done
+  sleep 2
+
+  for m in intel_ishtp intel_ish_ipc intel_ishtp_hid; do
+    timeout 10 modprobe "$m" >/dev/null 2>&1 || true
+  done
+  sleep 2
+  for m in hid_sensor_hub hid_sensor_iio_common hid_sensor_trigger \
+           hid_sensor_accel_3d hid_sensor_gyro_3d hid_sensor_magn_3d \
+           hid_sensor_incl_3d hid_sensor_als hid_sensor_rotation; do
+    timeout 10 modprobe "$m" >/dev/null 2>&1 || true
+  done
+  sleep 3
+
+  systemctl start iio-sensor-proxy 2>/dev/null || true
+  log "module reload recovery finished"
+) </dev/null >/dev/null 2>&1 & disown
+
+exit 0
