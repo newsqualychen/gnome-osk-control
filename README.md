@@ -160,33 +160,6 @@ rm -rf ~/.local/share/gnome-shell/extensions/osk-control@newsqualychen.github.io
 感谢 **OpenCode** 在整个调试过程中提供的帮助——从 X11 焦点桥接、候选弹窗定位到固定数字键方案，很多思路和排查都是在它的协助下完成的。
 Thanks to **OpenCode** for helping throughout the debugging process — from the X11 focus bridge and candidate popup positioning to the fixed number-row design, many of the ideas and investigations were done with its assistance.
 
-## 可选：自动旋转唤醒恢复 hook / Optional: auto-rotate resume recovery hook
-
-如果你的二合一设备在 `suspend-then-hibernate` / 睡眠唤醒后自动旋转偶尔失效（`iio-sensor-proxy` 的 `ClaimAccelerometer` 超时），可以安装这个可选的 `systemd` sleep hook：
-
-If auto-rotate occasionally breaks after `suspend-then-hibernate` / resume on your 2-in-1 ( `iio-sensor-proxy` `ClaimAccelerometer` times out), you can install this optional `systemd` sleep hook:
-
-```bash
-sudo cp scripts/99-iio-sensor-recover /usr/lib/systemd/system-sleep/99-iio-sensor-recover
-sudo chmod 755 /usr/lib/systemd/system-sleep/99-iio-sensor-recover
-```
-
-行为 / Behavior:
-
-- 不阻塞唤醒：脚本后台运行 / Does not block resume: runs in background
-- 先检测加速度计 claim 是否正常 / First checks accelerometer claim health
-- 失败时先轻量恢复：只重启 `iio-sensor-proxy` / On failure, tries light recovery first: restart `iio-sensor-proxy` only
-- 只有当 `accel_3d` 的 sysfs 原始值读取阻塞时，才重载 `intel_ish/hid_sensor` 模块（更激进，仅在疑似驱动卡死时）/ Only reloads `intel_ish/hid_sensor` modules when `accel_3d` sysfs raw reads are blocked (more invasive, only for suspected driver deadlock)
-
-日志 / Logs:
-
-```bash
-journalctl -t iio-sensor-recover -b --no-pager | tail -n 50
-```
-
-> 这是针对 **HP Elite x2 G4 / Intel ISH** 传感器链路的实测 workaround，不是 GNOME 扩展本身的一部分；其他设备请先确认传感器名称/驱动再使用。
-> This is a tested workaround for the **HP Elite x2 G4 / Intel ISH** sensor stack, not part of the GNOME extension itself. On other devices, confirm sensor names/drivers before using it.
-
 ## License
 
 MIT © 2026 newsqualychen
